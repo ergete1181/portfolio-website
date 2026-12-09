@@ -1,0 +1,54 @@
+name: React Portfolio AppSec Pipeline
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  secrets-scan:
+    name: Gitleaks Secrets Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan Full Git History
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sast-scan:
+    name: Semgrep React/JS SAST
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan React Source Code
+        run: semgrep scan --config auto src/
+
+  sca-dependency-scan:
+    name: npm Dependency Audit (SCA)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Audit package-lock.json
+        run: npm audit --audit-level=high || true
+
+  dast-live-scan:
+    name: OWASP ZAP Live Netlify Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baseline Scan on Netlify URL
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: 'https://ergetekagnportfolio.netlify.app/'
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fail_action: false
